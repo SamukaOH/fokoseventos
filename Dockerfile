@@ -7,9 +7,11 @@ RUN apt-get update \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Apache: garante UM ÚNICO MPM (prefork) — corrige "More than one MPM loaded"
-# remove qualquer symlink de MPM e habilita só o prefork (exigido pelo mod_php)
-RUN rm -f /etc/apache2/mods-enabled/mpm_*.load /etc/apache2/mods-enabled/mpm_*.conf \
- && a2enmod mpm_prefork
+# desabilita event/worker, remove QUALQUER symlink de MPM e habilita só o prefork
+RUN a2dismod mpm_event mpm_worker 2>/dev/null || true; \
+    rm -f /etc/apache2/mods-enabled/mpm_*.load /etc/apache2/mods-enabled/mpm_*.conf; \
+    a2enmod mpm_prefork; \
+    echo "MPMs habilitados:" && ls -1 /etc/apache2/mods-enabled/ | grep -i mpm
 
 # rewrite + headers (e silencia o aviso de ServerName)
 RUN a2enmod rewrite headers \
