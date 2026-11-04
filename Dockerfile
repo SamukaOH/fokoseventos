@@ -6,7 +6,12 @@ RUN apt-get update \
  && docker-php-ext-install pdo_mysql mbstring \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Apache: rewrite + headers (e silencia o aviso de ServerName)
+# Apache: garante UM ÚNICO MPM (prefork) — corrige "More than one MPM loaded"
+# remove qualquer symlink de MPM e habilita só o prefork (exigido pelo mod_php)
+RUN rm -f /etc/apache2/mods-enabled/mpm_*.load /etc/apache2/mods-enabled/mpm_*.conf \
+ && a2enmod mpm_prefork
+
+# rewrite + headers (e silencia o aviso de ServerName)
 RUN a2enmod rewrite headers \
  && printf "ServerName localhost\n" > /etc/apache2/conf-available/servername.conf \
  && a2enconf servername
