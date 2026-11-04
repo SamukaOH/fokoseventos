@@ -60,7 +60,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </label>
       <?php if ($err): ?><div class="fk-alert"><?= h($err) ?></div><?php endif; ?>
       <button type="submit" class="fk-btn fk-btn-yellow">Entrar</button>
-      <div class="fk-hint"><span class="fk-mono">carlos@fokos.com · 123456</span></div>
       <a href="<?= $B ?>/login.php" class="fk-btn fk-btn-ghost">← Voltar ao acesso da equipe</a>
     </form>
   </div>
