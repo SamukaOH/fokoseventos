@@ -1,0 +1,105 @@
+<?php
+/* ==========================================================================
+   demanda_save.php — valida e grava uma demanda (nova ou edição).
+   Retorna ['ok'=>bool,'err'=>string,'missing'=>array,'id'=>int,'data'=>array].
+   Checa estoque DENTRO de transação (regra do protótipo).
+   ========================================================================== */
+
+function fk_read_demand_post(array $firstType): array {
+  $d = [
+    'id'      => (int)($_POST['id'] ?? 0),
+    'client'  => trim((string)($_POST['client'] ?? '')),
+    'event'   => trim((string)($_POST['event'] ?? '')),
+    'contact' => trim((string)($_POST['contact'] ?? '')),
+    'phone'   => mask_phone($_POST['phone'] ?? ''),
+    'address' => trim((string)($_POST['address'] ?? '')),
+    'notes'   => trim((string)($_POST['notes'] ?? '')),
+    'freight' => (float)str_replace(',', '.', (string)($_POST['freight'] ?? 0)),
+    'dDate'   => $_POST['dDate'] ?: null,
+    'dTime'   => $_POST['dTime'] ?: null,
+    'pDate'   => $_POST['pDate'] ?: null,
+    'pTime'   => $_POST['pTime'] ?: null,
+    'dDriver' => ($_POST['dDriver'] ?? '') !== '' ? (int)$_POST['dDriver'] : null,
+    'pDriver' => ($_POST['pDriver'] ?? '') !== '' ? (int)$_POST['pDriver'] : null,
+    'status'  => in_array($_POST['status'] ?? '', $GLOBALS['STATUS_ORDER'], true) ? $_POST['status'] : 'pendente',
+  ];
+  $items = [];
+  $tids = $_POST['tipo_id'] ?? []; $wds = $_POST['palavra'] ?? []; $uns = $_POST['valor_letra'] ?? [];
+  for ($i = 0; $i < count($tids); $i++) {
+    $w = mb_strtoupper(trim((string)($wds[$i] ?? '')), 'UTF-8');
+    if (($tids[$i] ?? '') === '' && $w === '') continue;
+    $items[] = ['typeId' => ($tids[$i] ?? '') !== '' ? (int)$tids[$i] : null, 'word' => $w,
+                'unit' => (float)str_replace(',', '.', (string)($uns[$i] ?? 0))];
+  }
+  if (!$items) $items[] = ['typeId' => $firstType ?: null, 'word' => '', 'unit' => 0];
+  $d['items'] = $items;
+  return $d;
+}
+
+function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d): array {
+  $editing = $d['id'] > 0;
+  $items = $d['items'];
+  $err = ''; $missing = [];
+
+  if ($d['client'] === '') $err = 'Informe o nome do cliente.';
+  elseif ($d['event'] === '') $err = 'Informe o nome do evento.';
+  elseif (array_filter($items, fn($it) => !$it['typeId'])) $err = 'Selecione o tipo de letra em todos os letreiros.';
+  elseif (array_filter($items, fn($it) => !count(word_chars($it['word'])))) $err = 'Preencha a palavra de todos os letreiros.';
+  elseif (!$d['dDate']) $err = 'Informe a data de entrega.';
+  elseif ($d['pDate'] && $d['pDate'] < $d['dDate']) $err = 'A retirada não pode ser antes da entrega.';
+
+  if (!$err && $d['status'] !== 'concluido') {
+    $missing = missing_items($types, $allDemands, $items, $editing ? $d['id'] : null);
+    if ($missing) $err = 'Estoque insuficiente. Ajuste as palavras ou o estoque.';
+  }
+  if ($err) return ['ok' => false, 'err' => $err, 'missing' => $missing, 'id' => $d['id'], 'data' => $d];
+
+  try {
+    $pdo->beginTransaction();
+    if ($d['status'] !== 'concluido') {
+      $m2 = missing_items(load_types($pdo), load_demands($pdo), $items, $editing ? $d['id'] : null);
+      if ($m2) { $pdo->rollBack(); return ['ok'=>false,'err'=>'Estoque insuficiente no momento de salvar.','missing'=>$m2,'id'=>$d['id'],'data'=>$d]; }
+    }
+    $itemsTotal = 0.0; foreach ($items as $it) $itemsTotal += item_total($it);
+    $total = $itemsTotal + $d['freight'];
+
+    if ($editing) {
+      $pdo->prepare('UPDATE demandas SET cliente=?,evento=?,responsavel=?,telefone=?,endereco=?,observacoes=?,frete=?,data_entrega=?,hora_entrega=?,data_retirada=?,hora_retirada=?,motorista_entrega_id=?,motorista_retirada_id=?,status=?,valor_total=? WHERE id=?')
+          ->execute([$d['client'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$total,$d['id']]);
+      $pdo->prepare('DELETE FROM demanda_itens WHERE demanda_id=?')->execute([$d['id']]);
+      $did = $d['id'];
+    } else {
+      $max = 1000;
+      foreach ($pdo->query('SELECT codigo FROM demandas')->fetchAll(PDO::FETCH_COLUMN) as $cod) {
+        $nnum = (int)preg_replace('/\D/', '', (string)$cod); if ($nnum > $max) $max = $nnum;
+      }
+      $code = '#' . ($max + 1);
+      $pdo->prepare('INSERT INTO demandas (codigo,cliente,evento,responsavel,telefone,endereco,observacoes,frete,data_entrega,hora_entrega,data_retirada,hora_retirada,motorista_entrega_id,motorista_retirada_id,status,valor_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          ->execute([$code,$d['client'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$total]);
+      $did = (int)$pdo->lastInsertId();
+    }
+    $insItem = $pdo->prepare('INSERT INTO demanda_itens (demanda_id,tipo_id,palavra,valor_letra,qtd_pecas,subtotal) VALUES (?,?,?,?,?,?)');
+    foreach ($items as $it) {
+      $cnt = count(word_chars($it['word']));
+      $insItem->execute([$did, $it['typeId'], $it['word'], $it['unit'], $cnt, $cnt * $it['unit']]);
+    }
+    $pdo->commit();
+    return ['ok' => true, 'err' => '', 'missing' => [], 'id' => $did, 'data' => $d, 'new' => !$editing];
+  } catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    return ['ok' => false, 'err' => 'Não foi possível salvar. Tente novamente.', 'missing' => [], 'id' => $d['id'], 'data' => $d];
+  }
+}
+
+/* mapa de letras LIVRES por tipo (para destaque ao vivo no modal), excluindo
+   a demanda em edição. Formato JSON: { tipoId: { "A": 3, ... } } */
+function fk_free_map(array $types, array $demands, ?int $excl): array {
+  $used = in_use_map($demands, $excl);
+  $free = [];
+  foreach ($types as $t) {
+    foreach ($t['qty'] as $c => $q) {
+      $free[$t['id']][$c] = $q - (($used[$t['id']][$c] ?? 0));
+    }
+  }
+  return $free;
+}
