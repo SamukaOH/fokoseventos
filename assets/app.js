@@ -1,5 +1,6 @@
-/* app.js — utilitários do painel FOKOS. Sem template literals (convenção). */
+/* app.js — utilitários do painel FOKOS (Bootstrap 5). Sem template literals. */
 (function () {
+  // toast some sozinho
   var t = document.getElementById('fk-toast');
   if (t) {
     setTimeout(function () { t.classList.add('hide'); }, 2800);
@@ -11,27 +12,31 @@
     var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
     clock.textContent = z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
   }, 1000);
-  // fecha menu do usuário ao clicar fora
-  document.addEventListener('click', function (e) {
-    var m = document.getElementById('fk-usermenu');
-    if (m && m.classList.contains('open') && !m.contains(e.target)) m.classList.remove('open');
-  });
-  // ESC fecha modal
+
+  // ----- modais renderizados abertos pelo servidor -----
+  var modal = document.querySelector('.modal.show');
+  if (modal) {
+    document.body.classList.add('fk-locked');
+    // clique no fundo fecha
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal && modal.dataset.close) location.href = modal.dataset.close;
+    });
+    // foca o primeiro campo util
+    var first = modal.querySelector('input:not([type=hidden]):not([readonly]), select, textarea');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (err) {} }
+  }
+  // ESC fecha o modal
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      var ov = document.querySelector('.fk-modal-ov');
-      if (ov && ov.dataset.close) location.href = ov.dataset.close;
-    }
+    if (e.key !== 'Escape') return;
+    var m = document.querySelector('.modal.show');
+    if (m && m.dataset.close) location.href = m.dataset.close;
   });
 })();
 
-function fkToggleMenu(e) {
-  e.stopPropagation();
-  var m = document.getElementById('fk-usermenu');
-  if (m) m.classList.toggle('open');
-}
+/* Compatibilidade: o menu do usuário agora é um dropdown do Bootstrap. */
+function fkToggleMenu(e) { if (e && e.stopPropagation) e.stopPropagation(); }
 function fkOvClose(e, ov) {
-  if (e.target === ov && ov.dataset.close) location.href = ov.dataset.close;
+  if (e.target === ov && ov.dataset && ov.dataset.close) location.href = ov.dataset.close;
 }
 
 /* ===================== Dinheiro / normalização ===================== */
@@ -132,12 +137,6 @@ function fkTypeMeta(id) {
 function fkAddItem() {
   var box = document.getElementById('fk-items');
   var clone = box.querySelector('.fk-letreiro').cloneNode(true);
-  // desfaz o dropdown estilizado herdado no clone (handlers não são clonados)
-  clone.querySelectorAll('.fk-cs').forEach(function (cs) {
-    var s = cs.querySelector('select');
-    if (s) { s.removeAttribute('data-fk'); cs.parentNode.insertBefore(s, cs); }
-    cs.remove();
-  });
   clone.querySelectorAll('input').forEach(function (i) { i.value = ''; });
   var sel = clone.querySelector('select'); if (sel) sel.selectedIndex = 0;
   clone.querySelector('.fk-syms').innerHTML = '';
@@ -263,120 +262,13 @@ function fkBuildResumo() {
 }
 
 /* ===================== Dropdowns estilizados (não-nativos) ===================== */
-function fkCloseMenus(except){
-  document.querySelectorAll('.fk-cs.open').forEach(function(x){ if(x!==except) x.classList.remove('open'); });
-  document.querySelectorAll('.fk-cs-pop.open').forEach(function(p){ p.classList.remove('open'); });
-  document.querySelectorAll('.fk-menu.open').forEach(function(m){
-    if(m===except) return;
-    m.classList.remove('open');
-    if(m._pop && m._home && m._pop.parentNode === document.body){
-      m._pop.removeAttribute('style'); m._pop.classList.remove('fk-menu-portal'); m._home.appendChild(m._pop);
-    }
-  });
-}
-// clique fora fecha tudo (cliques internos usam stopPropagation)
-document.addEventListener('click', function(){ fkCloseMenus(); });
-
-// menu de acoes (kebab)
-function fkMenu(btn, e){
-  e.stopPropagation();
-  var m = btn.closest('.fk-menu');
-  var wasOpen = m.classList.contains('open');
-  fkCloseMenus();
-  if(wasOpen) return;
-  m.classList.add('open');
-  if(window.innerWidth < 900){
-    var pop = m.querySelector('.fk-menu-pop');
-    if(pop){
-      if(!m._pop){ m._pop = pop; m._home = pop.parentNode; }
-      document.body.appendChild(pop);
-      pop.classList.add('fk-menu-portal');
-      var r = btn.getBoundingClientRect(), margin = 8, vw = window.innerWidth, vh = window.innerHeight;
-      var w = Math.max(200, Math.min(260, vw - 2*margin));
-      var left = Math.min(Math.max(margin, r.right - w), vw - w - margin);
-      var below = vh - r.bottom - 6 - margin, above = r.top - 6 - margin, up = below < 180 && above > below;
-      pop.style.position = 'fixed'; pop.style.zIndex = '400'; pop.style.display = 'flex';
-      pop.style.flexDirection = 'column'; pop.style.width = w + 'px';
-      pop.style.left = Math.round(left) + 'px'; pop.style.right = 'auto';
-      if(up){ pop.style.top = 'auto'; pop.style.bottom = Math.round(vh - r.top + 6) + 'px'; }
-      else  { pop.style.bottom = 'auto'; pop.style.top = Math.round(r.bottom + 6) + 'px'; }
-      pop.style.maxHeight = Math.round(Math.max(140, Math.min(320, up ? above : below))) + 'px';
-      pop.style.overflowY = 'auto';
-    }
-  }
-}
-
-// transforma <select> nativo em dropdown estilizado (mantem o select real por baixo).
-// A lista (pop) e movida para o <body> ("portal") e posicionada com coordenadas
-// fixas travadas na tela, para nunca abrir fora dela nem ser cortada por ancestrais.
-function fkEnhanceSelects(root){
-  (root||document).querySelectorAll('select:not([data-fk])').forEach(function(sel){
-    try{
-      sel.setAttribute('data-fk','1');
-      var wrap = document.createElement('div'); wrap.className = 'fk-cs';
-      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'fk-cs-btn';
-      var lbl = document.createElement('span'); lbl.className = 'fk-cs-lbl'; btn.appendChild(lbl);
-      btn.insertAdjacentHTML('beforeend','<svg class="fk-cs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>');
-      var pop = document.createElement('div'); pop.className = 'fk-cs-pop';
-      sel.parentNode.insertBefore(wrap, sel);
-      wrap.appendChild(sel); wrap.appendChild(btn);
-      document.body.appendChild(pop);               // portal: fora de qualquer overflow/transform
-      if(sel.style.background){ btn.style.background = sel.style.background; btn.style.color = sel.style.color; btn.classList.add('fk-cs-colored'); }
-      function render(){
-        var o = sel.options[sel.selectedIndex];
-        lbl.textContent = o ? o.text : '';
-        pop.innerHTML = '';
-        Array.prototype.forEach.call(sel.options, function(op, i){
-          var it = document.createElement('div');
-          it.className = 'fk-cs-opt' + (i===sel.selectedIndex ? ' on' : '');
-          it.textContent = op.text;
-          it.addEventListener('click', function(ev){
-            ev.stopPropagation();
-            close();
-            if(sel.selectedIndex !== i){ sel.selectedIndex = i; render(); sel.dispatchEvent(new Event('change',{bubbles:true})); }
-          });
-          pop.appendChild(it);
-        });
-      }
-      function place(){
-        var r = btn.getBoundingClientRect();
-        var gap = 6, margin = 8;
-        var vw = window.innerWidth, vh = window.innerHeight;
-        var width = Math.min(r.width, vw - 2*margin);
-        var left = Math.min(Math.max(margin, r.left), vw - width - margin);
-        var below = vh - r.bottom - gap - margin;
-        var above = r.top - gap - margin;
-        var up = below < 200 && above > below;
-        var maxH = Math.max(140, Math.min(320, up ? above : below));
-        pop.style.position = 'fixed';
-        pop.style.zIndex = '400';
-        pop.style.overflowY = 'auto';
-        pop.style.left = Math.round(left) + 'px';
-        pop.style.right = 'auto';
-        pop.style.width = Math.round(width) + 'px';
-        pop.style.maxHeight = Math.round(maxH) + 'px';
-        if(up){ pop.style.top = 'auto'; pop.style.bottom = Math.round(vh - r.top + gap) + 'px'; }
-        else  { pop.style.bottom = 'auto'; pop.style.top = Math.round(r.bottom + gap) + 'px'; }
-      }
-      function close(){ wrap.classList.remove('open'); pop.classList.remove('open'); }
-      btn.addEventListener('click', function(ev){
-        ev.stopPropagation();
-        var isOpen = pop.classList.contains('open');
-        fkCloseMenus();
-        if(!isOpen){ place(); wrap.classList.add('open'); pop.classList.add('open'); }
-      });
-      // a lista usa posicao fixa: fecha ao rolar/redimensionar para nao "flutuar"
-      window.addEventListener('scroll', function(){ if(pop.classList.contains('open')) close(); }, true);
-      window.addEventListener('resize', function(){ if(pop.classList.contains('open')) close(); });
-      sel.addEventListener('change', render);
-      render();
-    }catch(err){ sel.removeAttribute('data-fk'); }
-  });
-}
-
-document.addEventListener('DOMContentLoaded', function(){ fkEnhanceSelects(document); });
-// fallback caso o DOM ja esteja pronto quando o script roda (script no fim do body)
-if(document.readyState !== 'loading') fkEnhanceSelects(document);
+/* ==========================================================================
+   Selects: agora sao nativos (estilizados pelo CSS). O menu de acoes usa o
+   dropdown do Bootstrap. As funcoes abaixo ficam como no-op por compatibilidade.
+   ========================================================================== */
+function fkCloseMenus(){}
+function fkEnhanceSelects(){}
+function fkMenu(btn, e){ if (e && e.stopPropagation) e.stopPropagation(); }
 
 /* ===================== AJAX (sem recarregar a página) ===================== */
 function fkToast(msg){

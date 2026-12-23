@@ -1,7 +1,7 @@
 <?php
 /* ==========================================================================
-   modal.php — overlay + card, no estilo do protótipo (sheet no mobile).
-   Uso:
+   modal.php — modais em BOOTSTRAP 5 (renderizados já abertos pelo servidor).
+   A API continua a mesma:
      fk_modal_open(['title'=>'...','sub'=>'...','close'=>$url,'size'=>'md',
                     'form'=>['method'=>'post','action'=>'...'], 'steps'=>[...], 'active'=>0]);
        ...corpo...
@@ -10,23 +10,41 @@
 
 function fk_modal_open(array $o): void {
   $close = $o['close'] ?? '#';
-  $size  = ['sm' => '520px', 'md' => '640px', 'lg' => '760px'][$o['size'] ?? 'md'];
+  $sizeCls = ['sm' => '', 'md' => 'modal-lg', 'lg' => 'modal-lg'][$o['size'] ?? 'md'] ?? 'modal-lg';
   $sheet = !empty($o['sheet']);
-  $z     = $o['z'] ?? 200;
+  $z     = $o['z'] ?? null;
+
   $GLOBALS['__modal_tag'] = isset($o['form']) ? 'form' : 'div';
-  $attrs = 'class="fk-modal' . ($sheet ? ' sheet' : '') . '" style="max-width:' . $size . '"';
+
+  /* wrapper .modal já aberto */
+  echo '<div class="modal fade show d-block" tabindex="-1" role="dialog" data-close="' . h($close) . '"'
+     . ($z ? ' style="z-index:' . (int)$z . '"' : '') . '>';
+
+  $dialog = 'modal-dialog modal-dialog-centered modal-dialog-scrollable';
+  if ($sizeCls !== '') $dialog .= ' ' . $sizeCls;
+  if ($sheet) $dialog .= ' modal-fullscreen-sm-down';
+  echo '<div class="' . $dialog . '">';
+
+  /* o conteúdo pode ser um <form> (quando o modal envia dados) */
+  $attrs = 'class="modal-content"';
   if (isset($o['form'])) {
     $f = $o['form'];
     $attrs .= ' method="' . h($f['method'] ?? 'post') . '" action="' . h($f['action'] ?? '') . '"';
-    if (!empty($f['id'])) $attrs .= ' id="' . h($f['id']) . '"';
+    if (!empty($f['id']))       $attrs .= ' id="' . h($f['id']) . '"';
     if (!empty($f['onsubmit'])) $attrs .= ' onsubmit="' . h($f['onsubmit']) . '"';
   }
-  echo '<div class="fk-modal-ov" style="z-index:' . $z . '" data-close="' . h($close) . '" onclick="fkOvClose(event,this)">';
   echo '<' . $GLOBALS['__modal_tag'] . ' ' . $attrs . '>';
-  if ($sheet) echo '<div class="fk-sheet-grip"><span></span></div>';
-  echo '<div class="fk-modal-head"><div class="fk-modal-titles"><span class="fk-modal-title">' . h($o['title'] ?? '') . '</span>';
+
+  /* cabeçalho */
+  echo '<div class="modal-header">'
+     . '<div class="fk-modal-titles">'
+     . '<span class="fk-modal-title">' . h($o['title'] ?? '') . '</span>';
   if (!empty($o['sub'])) echo '<span class="fk-modal-sub fk-mono">' . h($o['sub']) . '</span>';
-  echo '</div><a href="' . h($close) . '" class="fk-modal-x" aria-label="Fechar">×</a></div>';
+  echo '</div>'
+     . '<a href="' . h($close) . '" class="btn-close" aria-label="Fechar"></a>'
+     . '</div>';
+
+  /* barra de etapas (assistente) */
   if (!empty($o['steps'])) {
     echo '<div class="fk-steps" id="fk-steps">';
     foreach ($o['steps'] as $i => $label) {
@@ -36,11 +54,15 @@ function fk_modal_open(array $o): void {
     }
     echo '</div>';
   }
-  echo '<div class="fk-modal-body">';
+
+  echo '<div class="modal-body">';
 }
 
 function fk_modal_close(string $footer = ''): void {
-  echo '</div>'; // body
-  if ($footer !== '') echo '<div class="fk-modal-foot">' . $footer . '</div>';
-  echo '</' . ($GLOBALS['__modal_tag'] ?? 'div') . '></div>';
+  echo '</div>'; // modal-body
+  if ($footer !== '') echo '<div class="modal-footer">' . $footer . '</div>';
+  echo '</' . ($GLOBALS['__modal_tag'] ?? 'div') . '>'; // modal-content
+  echo '</div>';  // modal-dialog
+  echo '</div>';  // modal
+  echo '<div class="modal-backdrop fade show"></div>';
 }

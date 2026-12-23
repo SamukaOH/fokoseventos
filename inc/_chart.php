@@ -7,8 +7,8 @@ function fk_chart(array $f): void {
   ?>
   <div class="fk-chart">
     <div class="fk-chart-legend">
-      <span><i style="background:#141414"></i> Receita</span>
-      <span><i style="background:#D9D6CF"></i> Despesas</span>
+      <span><i class="fk-lg-rev"></i> Receita</span>
+      <span><i class="fk-lg-exp"></i> Despesas</span>
       <span><i class="line"></i> Tendência</span>
       <span class="fk-trend-pill" style="background:<?= $f['trendBg'] ?>;color:<?= $f['trendFg'] ?>"><?= h($f['trendLabel']) ?> · <?= h($f['trendTxt']) ?></span>
     </div>

@@ -43,17 +43,20 @@ layout_start($me, 'estoque', 'Estoque de letras');
   <div class="fk-card">
     <div class="fk-stk-head">
       <div class="fk-h2"><?= h($t['name']) ?> <span class="fk-td-sub"><?= h($t['size']) ?></span></div>
-      <div class="fk-menu" data-menu>
-        <button type="button" class="fk-menu-trigger fk-btn fk-btn-ghost fk-btn-sm" onclick="fkMenu(this,event)">Ações
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
-        </button>
-        <div class="fk-menu-pop">
-          <a href="<?= $B ?>/estoque.php?t=<?= $t['id'] ?><?= $edit ? '' : '&edit=1' ?>" class="fk-btn <?= $edit ? 'fk-btn-ok' : 'fk-btn-dark' ?> fk-btn-sm fk-menu-item"><?= $edit ? 'Concluir edição' : 'Editar quantidades' ?></a>
-          <a href="<?= $B ?>/estoque.php?edittype=<?= $t['id'] ?>" class="fk-btn fk-btn-ghost fk-btn-sm fk-menu-item">Editar tipo</a>
-          <form method="post" action="<?= $B ?>/acoes/estoque.php" onsubmit="return <?= $activeUse ? 'false' : "confirm('Excluir este tipo e todas as quantidades?')" ?>">
-            <input type="hidden" name="op" value="tipo_delete"><input type="hidden" name="id" value="<?= $t['id'] ?>">
-            <button class="fk-btn fk-btn-danger fk-btn-sm fk-menu-item" <?= $activeUse ? 'disabled title="Tipo em uso em demandas ativas"' : '' ?>>Excluir tipo</button>
-          </form>
+      <div class="d-flex align-items-center gap-2">
+        <a href="<?= $B ?>/estoque.php?t=<?= $t['id'] ?><?= $edit ? '' : '&edit=1' ?>" class="fk-btn <?= $edit ? 'fk-btn-ok' : 'fk-btn-dark' ?> fk-btn-sm"><?= $edit ? 'Concluir edição' : 'Editar quantidades' ?></a>
+        <div class="dropdown">
+          <button type="button" class="fk-btn fk-btn-ghost fk-btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Ações</button>
+          <ul class="dropdown-menu dropdown-menu-end shadow">
+            <li><a class="dropdown-item" href="<?= $B ?>/estoque.php?edittype=<?= $t['id'] ?>">Editar tipo</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form method="post" action="<?= $B ?>/acoes/estoque.php" onsubmit="return <?= $activeUse ? 'false' : "confirm('Excluir este tipo e todas as quantidades?')" ?>">
+                <input type="hidden" name="op" value="tipo_delete"><input type="hidden" name="id" value="<?= $t['id'] ?>">
+                <button class="dropdown-item text-danger" <?= $activeUse ? 'disabled title="Tipo em uso em demandas ativas"' : '' ?>>Excluir tipo</button>
+              </form>
+            </li>
+          </ul>
         </div>
       </div>
     </div>

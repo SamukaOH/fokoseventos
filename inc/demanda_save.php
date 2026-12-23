@@ -5,7 +5,11 @@
    Checa estoque DENTRO de transação (regra do protótipo).
    ========================================================================== */
 
-function fk_read_demand_post(array $firstType): array {
+function fk_read_demand_post($firstType = null): array {
+  /* aceita id (string/int), array de tipo ou null — nunca mais dá TypeError */
+  if (is_array($firstType)) $firstType = $firstType['id'] ?? ($firstType[0] ?? '');
+  $firstType = (string)($firstType ?? '');
+
   $d = [
     'id'      => (int)($_POST['id'] ?? 0),
     'client'  => trim((string)($_POST['client'] ?? '')),
@@ -15,10 +19,10 @@ function fk_read_demand_post(array $firstType): array {
     'address' => trim((string)($_POST['address'] ?? '')),
     'notes'   => trim((string)($_POST['notes'] ?? '')),
     'freight' => (float)str_replace(',', '.', (string)($_POST['freight'] ?? 0)),
-    'dDate'   => $_POST['dDate'] ?: null,
-    'dTime'   => $_POST['dTime'] ?: null,
-    'pDate'   => $_POST['pDate'] ?: null,
-    'pTime'   => $_POST['pTime'] ?: null,
+    'dDate'   => ($_POST['dDate'] ?? '') ?: null,
+    'dTime'   => ($_POST['dTime'] ?? '') ?: null,
+    'pDate'   => ($_POST['pDate'] ?? '') ?: null,
+    'pTime'   => ($_POST['pTime'] ?? '') ?: null,
     'dDriver' => ($_POST['dDriver'] ?? '') !== '' ? (int)$_POST['dDriver'] : null,
     'pDriver' => ($_POST['pDriver'] ?? '') !== '' ? (int)$_POST['pDriver'] : null,
     'status'  => in_array($_POST['status'] ?? '', $GLOBALS['STATUS_ORDER'], true) ? $_POST['status'] : 'pendente',
@@ -31,7 +35,7 @@ function fk_read_demand_post(array $firstType): array {
     $items[] = ['typeId' => ($tids[$i] ?? '') !== '' ? (int)$tids[$i] : null, 'word' => $w,
                 'unit' => (float)str_replace(',', '.', (string)($uns[$i] ?? 0))];
   }
-  if (!$items) $items[] = ['typeId' => $firstType ?: null, 'word' => '', 'unit' => 0];
+  if (!$items) $items[] = ['typeId' => $firstType !== '' ? (int)$firstType : null, 'word' => '', 'unit' => 0];
   $d['items'] = $items;
   return $d;
 }
