@@ -14,7 +14,14 @@ if ($op === 'save') {
   if ($nome === '') { flash('Informe o nome do cliente.'); back($B . '/clientes.php'); }
 
   $tipo = ($_POST['tipo'] ?? 'pj') === 'pf' ? 'pf' : 'pj';
+
   $doc  = preg_replace('/\D/', '', (string)($_POST['documento'] ?? ''));   // guarda só dígitos
+  /* rede de segurança: o formulário já impede, mas um POST direto não */
+  $precisa = $tipo === 'pf' ? 11 : 14;
+  if ($doc !== '' && strlen($doc) !== $precisa) {
+    flash(($tipo === 'pf' ? 'CPF' : 'CNPJ') . ' inválido: precisa ter ' . $precisa . ' dígitos.');
+    back($B . '/clientes.php');
+  }
   $cep  = preg_replace('/\D/', '', (string)($_POST['cep'] ?? ''));
 
   $dados = [

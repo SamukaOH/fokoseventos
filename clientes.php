@@ -104,16 +104,16 @@ if ($isForm):
     <label class="fk-field fk-col-2">Nome / Apelido comercial *<input name="nome" value="<?= h($ed['nome'] ?? '') ?>" placeholder="Como você chama esse cliente"></label>
     <label class="fk-field" id="fk-cli-razao" <?= $tipo==='pf'?'hidden':'' ?>>Razão social<input name="razao_social" value="<?= h($ed['razao_social'] ?? '') ?>"></label>
     <label class="fk-field"><span id="fk-cli-doclbl"><?= $tipo==='pf' ? 'CPF' : 'CNPJ' ?></span>
-      <input name="documento" value="<?= h($ed['documento'] ?? '') ?>" inputmode="numeric" placeholder="<?= $tipo==='pf' ? '000.000.000-00' : '00.000.000/0000-00' ?>">
+      <input name="documento" data-mask="doc" value="<?= h($ed['documento'] ?? '') ?>" placeholder="<?= $tipo==='pf' ? '000.000.000-00' : '00.000.000/0000-00' ?>">
     </label>
     <label class="fk-field" id="fk-cli-ie" <?= $tipo==='pf'?'hidden':'' ?>>Inscrição estadual<input name="ie" value="<?= h($ed['ie'] ?? '') ?>"></label>
     <label class="fk-field">Pessoa de contato<input name="contato" value="<?= h($ed['contato'] ?? '') ?>"></label>
-    <label class="fk-field">Telefone / WhatsApp<input name="telefone" value="<?= h($ed['telefone'] ?? '') ?>" placeholder="(11) 90000-0000" inputmode="tel"></label>
+    <label class="fk-field">Telefone / WhatsApp<input name="telefone" data-mask="tel" value="<?= h($ed['telefone'] ?? '') ?>" placeholder="(11) 90000-0000"></label>
     <label class="fk-field">E-mail<input type="email" name="email" value="<?= h($ed['email'] ?? '') ?>"></label>
     <label class="fk-field fk-col-2">Endereço<input name="endereco" value="<?= h($ed['endereco'] ?? '') ?>" placeholder="Rua, número, bairro"></label>
     <label class="fk-field">Cidade<input name="cidade" value="<?= h($ed['cidade'] ?? '') ?>"></label>
     <label class="fk-field">UF<input name="uf" value="<?= h($ed['uf'] ?? '') ?>" maxlength="2" class="fk-upper" oninput="this.value=this.value.toUpperCase()"></label>
-    <label class="fk-field">CEP<input name="cep" value="<?= h($ed['cep'] ?? '') ?>" inputmode="numeric" placeholder="00000-000"></label>
+    <label class="fk-field">CEP<input name="cep" data-mask="cep" value="<?= h($ed['cep'] ?? '') ?>" placeholder="00000-000"></label>
     <label class="fk-field fk-col-2">Observações<textarea name="observacoes" rows="2"><?= h($ed['observacoes'] ?? '') ?></textarea></label>
   </div>
 <?php
@@ -124,12 +124,25 @@ endif;
 layout_end();
 ?>
 <script>
+document.addEventListener('submit', function (e) {
+  var doc = e.target.querySelector && e.target.querySelector('[name=documento]');
+  if (doc && !fkDocOk(doc)) {
+    e.preventDefault();
+    alert((fkIsPF() ? 'O CPF precisa ter 11 dígitos.' : 'O CNPJ precisa ter 14 dígitos.')
+          + '\n\nComplete o número ou deixe o campo vazio.');
+    doc.focus();
+  }
+});
+
 function fkTipoCliente(){
   var pf = document.querySelector('[name=tipo][value=pf]').checked;
   document.getElementById('fk-cli-razao').hidden = pf;
   document.getElementById('fk-cli-ie').hidden = pf;
   document.getElementById('fk-cli-doclbl').textContent = pf ? 'CPF' : 'CNPJ';
-  document.querySelector('[name=documento]').placeholder = pf ? '000.000.000-00' : '00.000.000/0000-00';
+  var doc = document.querySelector('[name=documento]');
+  doc.placeholder = pf ? '000.000.000-00' : '00.000.000/0000-00';
+  doc.maxLength = pf ? 14 : 18;
+  fkMaskApply(doc, false);
   document.querySelectorAll('.fk-toggle2 .fk-tg').forEach(function(l){ l.classList.toggle('on', l.querySelector('input').checked); });
 }
 </script>

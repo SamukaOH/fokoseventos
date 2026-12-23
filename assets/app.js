@@ -13,6 +13,8 @@
     clock.textContent = z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
   }, 1000);
 
+  fkMaskInit();
+
   // ----- modais renderizados abertos pelo servidor -----
   // Levamos modal e fundo para o <body>: assim nenhum contexto de
   // empilhamento do conteúdo impede o fundo de cobrir a tela inteira.
@@ -391,6 +393,103 @@ function fkRefreshContent(){
 
 
 /* Preenche os dados do evento a partir do cliente cadastrado escolhido. */
+/* ---- Máscaras de digitação (CNPJ/CPF, telefone, CEP) ----
+   Regra: só dígitos entram, e nunca mais que o tamanho do documento.
+   O cursor é reposicionado pela contagem de dígitos, então dá para
+   editar no meio do campo sem o texto "pular" para o fim. */
+function fkDigits(v) { return String(v == null ? '' : v).replace(/\D+/g, ''); }
+
+function fkMaskDoc(v, pf) {
+  var d = fkDigits(v).slice(0, pf ? 11 : 14), o = '', i;
+  if (pf) {
+    for (i = 0; i < d.length; i++) {
+      if (i === 3 || i === 6) o += '.';
+      if (i === 9) o += '-';
+      o += d.charAt(i);
+    }
+  } else {
+    for (i = 0; i < d.length; i++) {
+      if (i === 2 || i === 5) o += '.';
+      if (i === 8) o += '/';
+      if (i === 12) o += '-';
+      o += d.charAt(i);
+    }
+  }
+  return o;
+}
+
+function fkMaskTel(v) {
+  var d = fkDigits(v).slice(0, 11);
+  if (!d) return '';
+  var cut = d.length > 10 ? 7 : 6, o = '(' + d.slice(0, 2);
+  if (d.length > 2) o += ') ' + d.slice(2, cut);
+  if (d.length > cut) o += '-' + d.slice(cut);
+  return o;
+}
+
+function fkMaskCep(v) {
+  var d = fkDigits(v).slice(0, 8);
+  return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+}
+
+/* o tipo do documento vem do seletor PJ/PF, quando existe na tela */
+function fkIsPF() {
+  var r = document.querySelector('[name=tipo][value=pf]');
+  return !!(r && r.checked);
+}
+
+function fkMaskValue(kind, v) {
+  if (kind === 'doc') return fkMaskDoc(v, fkIsPF());
+  if (kind === 'tel') return fkMaskTel(v);
+  if (kind === 'cep') return fkMaskCep(v);
+  return v;
+}
+
+/* aplica a máscara preservando a posição do cursor */
+function fkMaskApply(el, keepCaret) {
+  var kind = el.getAttribute('data-mask');
+  if (!kind) return;
+  var caret = null;
+  if (keepCaret) {
+    try { caret = fkDigits(el.value.slice(0, el.selectionStart)).length; } catch (e) { caret = null; }
+  }
+  el.value = fkMaskValue(kind, el.value);
+  if (caret === null) return;
+  var pos = 0, seen = 0;
+  while (pos < el.value.length && seen < caret) {
+    if (el.value.charAt(pos) >= '0' && el.value.charAt(pos) <= '9') seen++;
+    pos++;
+  }
+  try { el.setSelectionRange(pos, pos); } catch (e) {}
+}
+
+function fkMaskLen(kind) {
+  if (kind === 'doc') return fkIsPF() ? 14 : 18;
+  if (kind === 'tel') return 15;
+  if (kind === 'cep') return 9;
+  return 40;
+}
+
+/* liga a máscara em todo input com data-mask e já formata o valor vindo do banco */
+function fkMaskInit() {
+  document.querySelectorAll('input[data-mask]').forEach(function (el) {
+    if (el.getAttribute('data-mask-on')) return;
+    el.setAttribute('data-mask-on', '1');
+    el.setAttribute('inputmode', 'numeric');
+    el.setAttribute('maxlength', String(fkMaskLen(el.getAttribute('data-mask'))));
+    el.addEventListener('input', function () { fkMaskApply(el, true); });
+    el.addEventListener('blur', function () { fkMaskApply(el, false); });
+    fkMaskApply(el, false);
+  });
+}
+
+/* quantos dígitos o documento precisa ter para estar completo */
+function fkDocOk(el) {
+  var d = fkDigits(el.value);
+  if (!d.length) return true;                 /* documento é opcional */
+  return d.length === (fkIsPF() ? 11 : 14);
+}
+
 function fkPickCliente(sel) {
   var o = sel.options[sel.selectedIndex];
   if (!o || !o.value) return;

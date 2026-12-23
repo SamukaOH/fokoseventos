@@ -472,7 +472,7 @@ if ($modalMode === 'new' || $modalMode === 'edit') {
       <label class="fk-field">Cliente *<input name="client" value="<?= h($d['client']) ?>" placeholder="Nome de quem contratou"></label>
       <label class="fk-field">Nome do evento *<input name="event" value="<?= h($d['event']) ?>" placeholder="Ex.: Casamento Ana & Leo"></label>
       <label class="fk-field">Responsável no evento<input name="contact" value="<?= h($d['contact']) ?>" placeholder="Quem recebe o motorista"></label>
-      <label class="fk-field">WhatsApp do responsável<input name="phone" value="<?= h($d['phone']) ?>" placeholder="(11) 90000-0000" inputmode="tel"></label>
+      <label class="fk-field">WhatsApp do responsável<input name="phone" data-mask="tel" value="<?= h($d['phone']) ?>" placeholder="(11) 90000-0000"></label>
       <label class="fk-field fk-col-2">Endereço do evento<input name="address" value="<?= h($d['address']) ?>" placeholder="Rua, número, bairro, cidade"></label>
       <label class="fk-field fk-col-2">Observações para o motorista<textarea name="notes" rows="3" placeholder="Acesso, horário de montagem, contato do cerimonial…"><?= h($d['notes']) ?></textarea></label>
     </div>

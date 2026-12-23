@@ -96,7 +96,7 @@ if ($isForm && is_admin($me)):
 ?>
   <div class="fk-grid-auto">
     <label class="fk-field">Nome completo<input name="name" value="<?= h($ed['nome'] ?? '') ?>"></label>
-    <label class="fk-field">Telefone<input name="phone" value="<?= h($ed['telefone'] ?? '') ?>" placeholder="(11) 90000-0000" inputmode="tel"></label>
+    <label class="fk-field">Telefone<input name="phone" data-mask="tel" value="<?= h($ed['telefone'] ?? '') ?>" placeholder="(11) 90000-0000"></label>
     <label class="fk-field fk-col-2">E-mail (usado para entrar)<input type="email" name="email" value="<?= h($ed['email'] ?? '') ?>"></label>
     <label class="fk-field">Senha<input type="password" name="pass" placeholder="<?= $ed ? 'deixe em branco p/ manter' : 'mín. 6 caracteres' ?>"></label>
     <label class="fk-field">Confirmar senha<input type="password" name="pass2"></label>

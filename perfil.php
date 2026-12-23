@@ -53,7 +53,7 @@ layout_start($me, 'perfil', 'Meu perfil');
     </div>
     <form method="post" class="fk-form-grid" style="margin-top:18px">
       <label class="fk-field">Nome <input name="name" value="<?= h($me['nome']) ?>" required></label>
-      <label class="fk-field">Telefone <input name="phone" value="<?= h($me['telefone']) ?>" placeholder="(11) 90000-0000"></label>
+      <label class="fk-field">Telefone <input name="phone" data-mask="tel" value="<?= h($me['telefone']) ?>" placeholder="(11) 90000-0000"></label>
       <label class="fk-field fk-col-2">E-mail <input name="email" type="email" value="<?= h($me['email']) ?>" required></label>
       <label class="fk-field">Nova senha <input name="pass" type="password" placeholder="deixe em branco p/ manter"></label>
       <label class="fk-field">Confirmar senha <input name="pass2" type="password"></label>
