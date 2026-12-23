@@ -14,6 +14,11 @@
   }, 1000);
 
   // ----- modais renderizados abertos pelo servidor -----
+  // Levamos modal e fundo para o <body>: assim nenhum contexto de
+  // empilhamento do conteúdo impede o fundo de cobrir a tela inteira.
+  document.querySelectorAll('.modal.show, .modal-backdrop').forEach(function (el) {
+    if (el.parentElement !== document.body) document.body.appendChild(el);
+  });
   var modal = document.querySelector('.modal.show');
   if (modal) {
     document.body.classList.add('fk-locked');
@@ -100,6 +105,17 @@ function fkWizBack() {
 function fkWizNext() {
   var e = fkValidate(fkStep);
   var err = document.getElementById('fk-wiz-err');
+  if (e === '@ESTOQUE') {
+    var faltam = fkMissingList();
+    var msg = 'Não há letras suficientes no estoque' + (faltam ? ' (' + faltam + ')' : '') + '.\n\n' +
+              'Deseja prosseguir mesmo assim?';
+    if (!confirm(msg)) { if (err) { err.textContent = 'Ajuste as palavras ou atualize o estoque.'; err.hidden = false; } return; }
+    fkSetForce(true);
+    alert('Tudo bem, a demanda será salva assim mesmo.\n\nLembre-se de ATUALIZAR O ESTOQUE antes da entrega — as letras que faltam precisam ser compradas ou produzidas.');
+    if (err) err.hidden = true;
+    fkShowStep(fkStep + 1);
+    return;
+  }
   if (e) { if (err) { err.textContent = e; err.hidden = false; } return; }
   if (err) err.hidden = true;
   if (fkStep < 3) { fkShowStep(fkStep + 1); return; }
@@ -119,7 +135,9 @@ function fkValidate(n) {
       if (!rows[i].querySelector('[name="tipo_id[]"]').value) return 'Selecione o tipo de letra.';
       if (!fkChars(rows[i].querySelector('[name="palavra[]"]').value).length) return 'Preencha a palavra de todos os letreiros.';
     }
-    if (fkStatus() !== 'concluido' && document.querySelectorAll('#fk-items .fk-miss-type').length) return 'Estoque insuficiente. Ajuste as palavras ou o estoque.';
+    // faltar letra não trava mais: devolve um marcador para pedir confirmação
+    if (fkStatus() !== 'concluido' && fkForce() !== '1' &&
+        document.querySelectorAll('#fk-items .fk-miss-type').length) return '@ESTOQUE';
   }
   if (n === 2) {
     if (!fkVal('dDate')) return 'Informe a data de entrega.';
@@ -233,6 +251,13 @@ function fkRecalc() {
       if (okBox) okBox.hidden = !(anyChars && fkStatus() !== 'concluido');
     }
   }
+  /* se não falta mais nada, o "prosseguir mesmo assim" deixa de ser necessário */
+  var forcedBox = document.getElementById('fk-forced');
+  var forceEl = document.getElementById('fk-force');
+  if (forcedBox && forceEl) {
+    if (!keys.length) { forceEl.value = ''; forcedBox.hidden = true; }
+    else if (forceEl.value === '1') { forcedBox.hidden = false; if (missBox) missBox.hidden = true; }
+  }
 }
 
 function fkBuildResumo() {
@@ -255,9 +280,21 @@ function fkBuildResumo() {
     var meta = fkTypeMeta(tid); var label = meta ? meta.label : 'Tipo';
     html += '<div class="fk-box-row"><span><b class="fk-wspace">' + word + '</b> <span class="fk-mut">· ' + label + ' · ' + chars.length + ' × ' + fkBRL(unit) + '</span></span><b>' + fkBRL(sub) + '</b></div>';
   });
-  var freight = Number(fkVal('freight')) || 0;
+  var freight  = Number(fkVal('freight'))  || 0;
+  var extra    = Number(fkVal('extra'))    || 0;
+  var discount = Number(fkVal('discount')) || 0;
+  var extraTxt = (fkVal('extra_desc') || '').trim();
   html += '<div class="fk-box-row"><span class="fk-mut">Frete</span><b>' + fkBRL(freight) + '</b></div>';
-  html += '<div class="fk-box-total"><span>Total</span><span class="fk-box-total-v">' + fkBRL(itemsTotal + freight) + '</span></div>';
+  if (extra > 0) {
+    html += '<div class="fk-box-row"><span class="fk-mut">Custo extra' + (extraTxt ? ' · ' + extraTxt : '') +
+            '</span><b>+ ' + fkBRL(extra) + '</b></div>';
+  }
+  if (discount > 0) {
+    html += '<div class="fk-box-row"><span class="fk-mut">Desconto</span>' +
+            '<b style="color:var(--fk-danger)">- ' + fkBRL(discount) + '</b></div>';
+  }
+  var total = Math.max(0, itemsTotal + freight + extra - discount);
+  html += '<div class="fk-box-total"><span>Total</span><span class="fk-box-total-v">' + fkBRL(total) + '</span></div>';
   document.getElementById('fk-res-items').innerHTML = html;
 }
 
@@ -350,4 +387,45 @@ function fkRefreshContent(){
     var cur=document.querySelector('.fk-content'), neu=doc.querySelector('.fk-content');
     if(cur&&neu){ cur.innerHTML=neu.innerHTML; if(typeof fkEnhanceSelects==='function') fkEnhanceSelects(cur); }
   }).catch(function(){});
+}
+
+
+/* Preenche os dados do evento a partir do cliente cadastrado escolhido. */
+function fkPickCliente(sel) {
+  var o = sel.options[sel.selectedIndex];
+  if (!o || !o.value) return;
+  var set = function (name, val) {
+    if (!val) return;
+    var el = document.querySelector('#fk-wizard [name="' + name + '"]');
+    if (el && !el.value) el.value = val;      // não sobrescreve o que já foi digitado
+  };
+  var nome = o.getAttribute('data-nome');
+  var cli = document.querySelector('#fk-wizard [name="client"]');
+  if (cli) cli.value = nome || cli.value;     // o nome do cliente sempre acompanha a escolha
+  set('contact', o.getAttribute('data-contato'));
+  set('phone',   o.getAttribute('data-fone'));
+  set('address', o.getAttribute('data-end'));
+}
+
+
+/* ---- "prosseguir mesmo assim" quando faltam letras no estoque ---- */
+function fkForce() {
+  var el = document.getElementById('fk-force');
+  return el ? el.value : '';
+}
+function fkSetForce(on) {
+  var el = document.getElementById('fk-force');
+  if (el) el.value = on ? '1' : '';
+  var box = document.getElementById('fk-forced');
+  if (box) box.hidden = !on;
+  fkRecalc();
+}
+/* resumo das letras que faltam, para mostrar na pergunta */
+function fkMissingList() {
+  var out = [];
+  document.querySelectorAll('#fk-items .fk-chip-char.bad').forEach(function (c) {
+    var ch = c.textContent.trim();
+    if (ch && out.indexOf(ch) < 0) out.push(ch);
+  });
+  return out.slice(0, 12).join(' ');
 }

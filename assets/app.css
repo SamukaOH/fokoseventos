@@ -753,3 +753,127 @@ body.cal-screen .fk-cal-grid{flex:1;min-height:0;grid-auto-rows:1fr}
   .fk-two-min>*{flex:1 1 140px;min-width:0}
   .fk-f-time{flex:1 1 110px}
 }
+
+/* ==========================================================================
+   21. TIMELINE DE DEMANDAS (lista agrupada por data, mais próxima no topo)
+   ========================================================================== */
+.fk-tl-group{position:relative;padding:0 0 .25rem}
+.fk-tl-date{
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;
+  padding:.625rem 1rem;background:var(--fk-bg);border-bottom:1px solid var(--fk-line);
+  font-size:.8125rem;font-weight:700;color:var(--fk-ink);
+}
+.fk-tl-dot{width:9px;height:9px;border-radius:50%;background:var(--fk-mut2);flex:0 0 9px}
+.fk-tl-group.hoje    .fk-tl-dot{background:var(--fk-yellow);box-shadow:0 0 0 4px rgba(242,169,0,.2)}
+.fk-tl-group.amanha  .fk-tl-dot{background:var(--fk-primary)}
+.fk-tl-group.passado .fk-tl-dot{background:#c9d2e2}
+.fk-tl-group.passado .fk-tl-day{color:var(--fk-mut)}
+.fk-tl-when{font-size:.6875rem;font-weight:700;padding:.125rem .5rem;border-radius:2rem;background:#e4eaf4;color:var(--fk-mut)}
+.fk-tl-group.hoje   .fk-tl-when{background:var(--fk-yellow);color:#111c2d}
+.fk-tl-group.amanha .fk-tl-when{background:var(--fk-primary-soft);color:var(--fk-primary)}
+.fk-tl-count{margin-left:auto;font-size:.6875rem;font-weight:600;color:var(--fk-mut2)}
+
+.fk-tl-item{
+  display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:.875rem;
+  padding:.75rem 1rem;border-bottom:1px solid var(--fk-line);position:relative;
+}
+.fk-tl-item:hover{background:#fafbfe}
+.fk-tl-item::before{content:'';position:absolute;left:1.35rem;top:0;bottom:0;width:2px;background:var(--fk-line)}
+.fk-tl-item:last-child::before{bottom:50%}
+.fk-tl-time{
+  position:relative;z-index:1;font-size:.8125rem;font-weight:700;color:var(--fk-primary);
+  background:#fff;border:1px solid var(--fk-line);border-radius:2rem;padding:.25rem 0;text-align:center;
+}
+.fk-tl-group.passado .fk-tl-time{color:var(--fk-mut2)}
+.fk-tl-main{min-width:0;display:flex;flex-direction:column;gap:.25rem}
+.fk-tl-ev{font-size:.9375rem;font-weight:700;overflow-wrap:anywhere}
+.fk-tl-code{font-size:.6875rem;color:var(--fk-mut2);font-weight:500;margin-left:.25rem}
+.fk-tl-sub{font-size:.75rem;color:var(--fk-mut)}
+.fk-tl-words{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.125rem}
+.fk-tl-w{font-size:.6875rem;font-weight:700;letter-spacing:.04em;padding:.125rem .4375rem;
+  border-radius:.3125rem;background:var(--fk-bg);border:1px solid var(--fk-line)}
+.fk-tl-end{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem;flex-shrink:0}
+.fk-tl-tot{font-size:.9375rem;font-weight:700;white-space:nowrap}
+.fk-tl-badges{display:flex;align-items:center;gap:.375rem;flex-wrap:wrap;justify-content:flex-end}
+
+/* selo de pagamento */
+.fk-pay{font-size:.6875rem;font-weight:700;padding:.1875rem .5rem;border-radius:2rem;white-space:nowrap}
+.fk-pay.ok{background:var(--fk-ok-bg);color:#0b7a5a}
+.fk-pay.no{background:var(--fk-warn-bg);color:#8a5a00}
+.fk-pay-lg{font-size:.8125rem;padding:.4375rem .875rem}
+.fk-pay-row{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.fk-pay-row form{margin:0}
+.fk-nf-tag{font-size:.625rem;font-weight:800;letter-spacing:.04em;padding:.1875rem .4375rem;border-radius:.3125rem;
+  background:var(--fk-primary-soft);color:var(--fk-primary)}
+
+@media (max-width:767px){
+  .fk-tl-item{grid-template-columns:52px 1fr;row-gap:.375rem}
+  .fk-tl-end{grid-column:2;align-items:flex-start;flex-direction:row;justify-content:space-between;width:100%}
+  .fk-tl-item::before{left:1.15rem}
+}
+
+/* ---------- Nota fiscal / anexos ---------- */
+.fk-nf-list{display:flex;flex-direction:column;gap:.5rem}
+.fk-nf-item{display:flex;align-items:center;gap:.625rem;padding:.625rem .75rem;border:1px solid var(--fk-line);border-radius:.5rem;background:#fff}
+.fk-nf-item form{margin:0}
+.fk-nf-ico{font-size:.625rem;font-weight:800;padding:.3125rem .4375rem;border-radius:.375rem;background:var(--fk-primary-soft);color:var(--fk-primary)}
+.fk-nf-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.fk-nf-nome{font-size:.8125rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fk-nf-meta{font-size:.6875rem;color:var(--fk-mut)}
+.fk-nf-up{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.fk-nf-up input[type=file]{flex:1 1 200px;min-height:42px;padding:.5rem .625rem;font-size:.8125rem}
+
+/* caixa de seleção (pago) */
+.fk-check{display:flex;align-items:center;gap:.5rem;min-height:42px}
+.fk-check input{width:20px;height:20px;accent-color:var(--fk-primary);cursor:pointer}
+.fk-check label{font-size:.875rem;font-weight:500;cursor:pointer;margin:0}
+
+/* ---------- Cards de motorista ---------- */
+.fk-drv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:1.25rem}
+.fk-mot-card{display:flex;flex-direction:column;gap:1rem}
+.fk-mot-head{display:flex;align-items:center;gap:.875rem}
+.fk-mot-id{flex:1;min-width:0;display:flex;flex-direction:column}
+.fk-mot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:.625rem}
+
+/* ==========================================================================
+   22. ANIMAÇÕES DE TROCA DE TELA
+   ========================================================================== */
+@keyframes fkPageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fkFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fkRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ATENÇÃO: o container do conteúdo NÃO pode ser animado.
+   Animar transform/opacity aqui cria um contexto de empilhamento e o fundo
+   do modal deixa de cobrir a sidebar e a barra superior. A sensação de
+   transição vem da cascata dos filhos (abaixo), que já basta. */
+.fk-pagehead{animation:fkFadeIn .25s ease both}
+/* os cartões entram em cascata, um pouquinho depois do outro */
+.fk-content > *{animation:fkRise .34s cubic-bezier(.22,.61,.36,1) both}
+.fk-content > *:nth-child(1){animation-delay:.02s}
+.fk-content > *:nth-child(2){animation-delay:.06s}
+.fk-content > *:nth-child(3){animation-delay:.1s}
+.fk-content > *:nth-child(4){animation-delay:.14s}
+.fk-content > *:nth-child(n+5){animation-delay:.18s}
+/* itens da timeline entram em sequência */
+.fk-tl-item{animation:fkFadeIn .3s ease both}
+.fk-nav-item,.fk-btn,.fk-icon-btn,.fk-chip,.fk-kpi{transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s,transform .15s}
+.modal-dialog{animation:fkRise .26s cubic-bezier(.22,.61,.36,1) both}
+
+/* respeita quem prefere menos movimento */
+@media (prefers-reduced-motion:reduce){
+  .fk-content,.fk-content > *,.fk-pagehead,.fk-tl-item,.modal-dialog{animation:none!important}
+  *{transition-duration:.01ms!important}
+}
+
+/* A cascata de entrada não pode atingir o modal nem o seu fundo: o
+   `animation: ... both` sobrescrevia a opacidade do backdrop (ficava preto). */
+.fk-content > .modal,
+.fk-content > .modal-backdrop{animation:none!important}
+.modal-backdrop.show{opacity:.5}
+
+/* aviso de "salvar mesmo faltando letras" */
+.fk-forced-live{
+  padding:.875rem;border-radius:.625rem;background:var(--fk-warn-bg);color:#8a5a00;
+  border:1px solid #f7e2bb;font-size:.8125rem;line-height:1.5;
+}
+.fk-forced-live b{color:#6d4700}

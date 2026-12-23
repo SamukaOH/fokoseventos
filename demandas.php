@@ -15,17 +15,28 @@ $demands = load_demands($pdo);
 $users   = $pdo->query('SELECT id, nome FROM usuarios')->fetchAll();
 $drivers = $pdo->query("SELECT id, nome, veiculo_modelo FROM usuarios WHERE papel='motorista' ORDER BY nome")->fetchAll();
 $firstType = $types[0]['id'] ?? '';
+$clientes  = load_clientes($pdo);
 
 /* ---------- POST: salvar demanda (do modal em etapas) ---------- */
-$wizErr = ''; $wizMiss = []; $wizData = null; $modalMode = '';
+$wizErr = ''; $wizMiss = []; $wizData = null; $modalMode = ''; $wizConfirm = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['op'] ?? '') === 'save_demand') {
   $input = fk_read_demand_post((string)$firstType);
-  $res = fk_save_demand($pdo, $types, $demands, $input);
+  $forcar = !empty($_POST['force']);
+  $res = fk_save_demand($pdo, $types, $demands, $input, $forcar);
   if ($res['ok']) {
-    flash($res['new'] ? 'Demanda criada · letras reservadas no estoque' : 'Demanda atualizada');
+    if (!empty($res['shortStock'])) {
+      /* salvou com letras faltando: o aviso precisa ser explícito */
+      $faltam = [];
+      foreach ($res['missing'] as $m) foreach ($m['list'] as $l) $faltam[] = $l['ch'];
+      flash('Demanda salva com letras faltando (' . implode(' ', array_slice($faltam, 0, 12))
+            . ') — atualize o estoque antes da entrega.');
+    } else {
+      flash($res['new'] ? 'Demanda criada · letras reservadas no estoque' : 'Demanda atualizada');
+    }
     redirect($B . '/demandas.php');
   }
   $wizErr = $res['err']; $wizMiss = $res['missing']; $wizData = $res['data'];
+  $wizConfirm = !empty($res['needsConfirm']);
   $modalMode = $input['id'] > 0 ? 'edit' : 'new';
   $demands = load_demands($pdo); // recarrega p/ lista
 }
@@ -48,8 +59,17 @@ $match = function ($d) use ($q) {
   return str_contains($hay, mb_strtolower($q));
 };
 $list = array_values(array_filter($demands, fn($d) => $FIL[$f][1]($d) && $match($d)));
-$asc = in_array($f, ['ativas','pendente','andamento','retirado'], true);
-usort($list, fn($a,$b) => $asc ? strcmp($a['dDate'].$a['dTime'], $b['dDate'].$b['dTime']) : strcmp($b['dDate'].$b['dTime'], $a['dDate'].$a['dTime']));
+/* Timeline: primeiro o que ainda vai acontecer (mais próximo no topo);
+   os eventos já passados vêm depois, do mais recente para o mais antigo. */
+$hojeIso = date('Y-m-d');
+usort($list, function ($a, $b) use ($hojeIso) {
+  $fa = ($a['dDate'] ?? '') >= $hojeIso ? 0 : 1;
+  $fb = ($b['dDate'] ?? '') >= $hojeIso ? 0 : 1;
+  if ($fa !== $fb) return $fa <=> $fb;                 // futuros antes dos passados
+  $ka = ($a['dDate'] ?? '') . ' ' . ($a['dTime'] ?? '');
+  $kb = ($b['dDate'] ?? '') . ' ' . ($b['dTime'] ?? '');
+  return $fa === 0 ? strcmp($ka, $kb) : strcmp($kb, $ka);
+});
 $total = count($list);
 $perPage = 12;
 $totalPages = max(1, (int)ceil($total / $perPage));
@@ -79,11 +99,7 @@ $viewId = (int)($_GET['view'] ?? 0);
 $editId = (int)($_GET['edit'] ?? ($wizData['id'] ?? 0));
 
 /* ---------- modo de visualização: lista | letras | calendário (padrão: calendário) ---------- */
-if (isset($_GET['modo'])) {
-  $modo = in_array($_GET['modo'], ['lista','letras'], true) ? $_GET['modo'] : 'cal';
-} else {
-  $modo = (isset($_GET['f']) || isset($_GET['q']) || isset($_GET['pg']) || isset($_GET['view'])) ? 'lista' : 'cal';
-}
+$modo = in_array($_GET['modo'] ?? '', ['cal','letras'], true) ? $_GET['modo'] : 'lista';
 
 /* ---------- agregação de palavras/letras em uso (demandas ativas) ---------- */
 $ativasDem = array_filter($demands, fn($d) => $d['status'] !== 'concluido');
@@ -233,28 +249,55 @@ layout_start($me, 'demandas', 'Demandas', true, $modo === 'cal' ? 'cal-screen' :
     <div class="fk-dem-list">
     <?php if (!$rows): ?>
       <div class="fk-empty">Nenhuma demanda encontrada.</div>
-    <?php else: ?>
-      <div class="fk-drow fk-drow-head">
-        <div class="fk-drow-c-ev">Evento</div>
-        <div class="fk-drow-c-cli">Cliente</div>
-        <div class="fk-drow-c-dt">Entrega</div>
-        <div class="fk-drow-c-dt">Retirada</div>
-        <div class="fk-drow-c-st">Status</div>
-        <div class="fk-drow-c-tot">Total</div>
-      </div>
-      <?php foreach ($rows as $d): $st = $STATUS[$d['status']]; ?>
-      <a class="fk-drow" href="<?= $B ?>/demandas.php?view=<?= $d['id'] ?><?= $f!=='ativas'?'&f='.$f:'' ?>">
-        <div class="fk-drow-c-ev">
-          <span class="fk-drow-ev"><?= h($d['event'] ?: 'Sem nome') ?></span>
-          <span class="fk-drow-code"><?= h($d['code']) ?></span>
+    <?php else:
+      /* ---- TIMELINE: agrupa por data de entrega, do mais próximo ao mais distante ---- */
+      $grupos = [];
+      foreach ($rows as $d) $grupos[$d['dDate'] ?: '0000-00-00'][] = $d;
+      $hoje = date('Y-m-d'); $amanha = date('Y-m-d', strtotime('+1 day'));
+      foreach ($grupos as $dia => $doDia):
+        if ($dia === '0000-00-00') { $rotulo = 'Sem data de entrega'; $quando = ''; $cls = ' sem-data'; }
+        else {
+          $ts = strtotime($dia);
+          $rotulo = $DIAS[(int)date('w',$ts)] . ', ' . (int)date('j',$ts) . ' ' . $MES[(int)date('n',$ts)-1] . ' ' . date('Y',$ts);
+          $rotulo = ucfirst($rotulo);
+          if ($dia === $hoje)        { $quando = 'Hoje';     $cls = ' hoje'; }
+          elseif ($dia === $amanha)  { $quando = 'Amanhã';   $cls = ' amanha'; }
+          elseif ($dia < $hoje)      { $dias = (int)floor((strtotime($hoje)-$ts)/86400); $quando = 'há ' . $dias . ' dia' . ($dias>1?'s':''); $cls = ' passado'; }
+          else                       { $dias = (int)ceil(($ts-strtotime($hoje))/86400);  $quando = 'em ' . $dias . ' dia' . ($dias>1?'s':''); $cls = ''; }
+        }
+    ?>
+      <div class="fk-tl-group<?= $cls ?>">
+        <div class="fk-tl-date">
+          <span class="fk-tl-dot"></span>
+          <span class="fk-tl-day"><?= h($rotulo) ?></span>
+          <?php if ($quando): ?><span class="fk-tl-when"><?= h($quando) ?></span><?php endif; ?>
+          <span class="fk-tl-count"><?= count($doDia) ?> <?= count($doDia)===1?'demanda':'demandas' ?></span>
         </div>
-        <div class="fk-drow-c-cli"><?= h($d['client'] ?: '—') ?></div>
-        <div class="fk-drow-c-dt"><span class="fk-drow-k">Entrega</span><?= h($d['dDate'] ? fd($d['dDate']).($d['dTime']?' '.$d['dTime']:'') : '—') ?></div>
-        <div class="fk-drow-c-dt"><span class="fk-drow-k">Retirada</span><?= h($d['pDate'] ? fd($d['pDate']).($d['pTime']?' '.$d['pTime']:'') : '—') ?></div>
-        <div class="fk-drow-c-st"><span class="fk-drow-st" style="color:<?= $st['fg'] ?>"><?= h($st['label']) ?></span></div>
-        <div class="fk-drow-c-tot"><?= brl(demand_total($d)) ?></div>
-      </a>
-      <?php endforeach; endif; ?>
+        <?php foreach ($doDia as $d): $st = $STATUS[$d['status']]; ?>
+          <a class="fk-tl-item" href="<?= $B ?>/demandas.php?view=<?= $d['id'] ?>&f=<?= h($f) ?>">
+            <span class="fk-tl-time fk-mono"><?= h($d['dTime'] ?: '--:--') ?></span>
+            <span class="fk-tl-main">
+              <span class="fk-tl-ev"><?= h($d['event'] ?: 'Sem nome') ?> <span class="fk-tl-code"><?= h($d['code']) ?></span></span>
+              <span class="fk-tl-sub">
+                <?= h($d['client'] ?: 'Sem cliente') ?>
+                <?php if ($d['pDate']): ?> · retirada <?= h(fd($d['pDate'])) ?><?= $d['pTime'] ? ' '.h($d['pTime']) : '' ?><?php endif; ?>
+              </span>
+              <span class="fk-tl-words">
+                <?php foreach ($d['items'] as $it): ?><span class="fk-tl-w"><?= h($it['word']) ?></span><?php endforeach; ?>
+              </span>
+            </span>
+            <span class="fk-tl-end">
+              <span class="fk-tl-tot"><?= brl(demand_total($d)) ?></span>
+              <span class="fk-tl-badges">
+                <span class="fk-drow-st" style="color:<?= $st['fg'] ?>"><?= h($st['label']) ?></span>
+                <span class="fk-pay <?= $d['paid'] ? 'ok' : 'no' ?>"><?= $d['paid'] ? 'Pago' : 'A receber' ?></span>
+                <?php if (!empty($d['nfCount'])): ?><span class="fk-nf-tag" title="Nota fiscal anexada">NF</span><?php endif; ?>
+              </span>
+            </span>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    <?php endforeach; endif; ?>
     </div>
     <?php if ($total > 0): ?>
       <nav class="fk-paginator" aria-label="Paginação">
@@ -298,8 +341,65 @@ if ($modalMode === 'view' && $viewId) {
         <div class="fk-box-row"><span><b class="fk-wspace"><?= h($it['word']) ?></b> <span class="fk-mut">· <?= h(type_label($t)) ?> · <?= $cnt ?> × <?= brl($it['unit']) ?></span></span><b><?= brl(item_total($it)) ?></b></div>
       <?php endforeach; ?>
       <div class="fk-box-row"><span class="fk-mut">Frete</span><b><?= brl($d['freight']) ?></b></div>
-      <div class="fk-box-total"><span>Total</span><span class="fk-box-total-v"><?= brl($itemsTotal + $d['freight']) ?></span></div>
+      <?php if ($d['extra'] > 0): ?>
+        <div class="fk-box-row"><span class="fk-mut">Custo extra<?= $d['extraDesc'] ? ' · '.h($d['extraDesc']) : '' ?></span><b>+ <?= brl($d['extra']) ?></b></div>
+      <?php endif; ?>
+      <?php if ($d['discount'] > 0): ?>
+        <div class="fk-box-row"><span class="fk-mut">Desconto</span><b style="color:var(--fk-danger)">− <?= brl($d['discount']) ?></b></div>
+      <?php endif; ?>
+      <div class="fk-box-total"><span>Total</span><span class="fk-box-total-v"><?= brl(demand_total($d)) ?></span></div>
     </div>
+
+    <?php /* ---------- Pagamento ---------- */ ?>
+    <div class="fk-kcap">Pagamento</div>
+    <div class="fk-pay-row">
+      <span class="fk-pay <?= $d['paid'] ? 'ok' : 'no' ?> fk-pay-lg">
+        <?= $d['paid'] ? 'Pago' . ($d['paidAt'] ? ' em ' . h(fd($d['paidAt'])) : '') : 'A receber' ?>
+      </span>
+      <form method="post" action="<?= $B ?>/acoes/demandas.php">
+        <input type="hidden" name="op" value="pagamento">
+        <input type="hidden" name="id" value="<?= $d['id'] ?>">
+        <input type="hidden" name="pago" value="<?= $d['paid'] ? '0' : '1' ?>">
+        <input type="hidden" name="_back" value="<?= h($_SERVER['REQUEST_URI']) ?>">
+        <button class="fk-btn fk-btn-sm <?= $d['paid'] ? 'fk-btn-ghost' : 'fk-btn-ok' ?>">
+          <?= $d['paid'] ? 'Marcar como não pago' : 'Marcar como pago' ?>
+        </button>
+      </form>
+    </div>
+
+    <?php /* ---------- Nota fiscal / anexos ---------- */
+      $anexos = [];
+      try { $stn = $pdo->prepare('SELECT id,nome,mime,tamanho,enviado_em FROM demanda_anexos WHERE demanda_id=? ORDER BY id DESC');
+            $stn->execute([$d['id']]); $anexos = $stn->fetchAll(); } catch (Throwable $e) {}
+    ?>
+    <div class="fk-kcap">Nota fiscal e anexos</div>
+    <?php if ($anexos): ?>
+      <div class="fk-nf-list">
+        <?php foreach ($anexos as $a): ?>
+          <div class="fk-nf-item">
+            <span class="fk-nf-ico">NF</span>
+            <span class="fk-nf-main">
+              <span class="fk-nf-nome"><?= h($a['nome']) ?></span>
+              <span class="fk-nf-meta"><?= h(bytes_label((int)$a['tamanho'])) ?> · <?= h(fd(substr((string)$a['enviado_em'],0,10))) ?></span>
+            </span>
+            <a class="fk-icon-btn" href="<?= $B ?>/nf.php?id=<?= (int)$a['id'] ?>" title="Baixar">↓</a>
+            <form method="post" action="<?= $B ?>/acoes/demandas.php" onsubmit="return confirm('Remover este anexo?')">
+              <input type="hidden" name="op" value="nf_delete"><input type="hidden" name="anexo" value="<?= (int)$a['id'] ?>">
+              <input type="hidden" name="_back" value="<?= h($_SERVER['REQUEST_URI']) ?>">
+              <button class="fk-icon-btn fk-icon-del" title="Remover">✕</button>
+            </form>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?>
+      <div class="fk-empty-sm">Nenhuma nota fiscal anexada.</div>
+    <?php endif; ?>
+    <form method="post" action="<?= $B ?>/acoes/demandas.php" enctype="multipart/form-data" class="fk-nf-up">
+      <input type="hidden" name="op" value="nf_upload"><input type="hidden" name="id" value="<?= $d['id'] ?>">
+      <input type="hidden" name="_back" value="<?= h($_SERVER['REQUEST_URI']) ?>">
+      <input type="file" name="nf" class="fk-field" accept=".pdf,.xml,.jpg,.jpeg,.png,.zip" required>
+      <button class="fk-btn fk-btn-ghost fk-btn-sm">Anexar</button>
+    </form>
     <div class="fk-two">
       <div class="fk-pill-box"><span class="fk-kcap2">Entrega</span><b><?= h(when_($d['dDate'],$d['dTime'])) ?></b><span class="fk-mut"><?= h(user_name($users,$d['dDriver']) ?: 'Sem motorista') ?></span></div>
       <div class="fk-pill-box"><span class="fk-kcap2">Retirada</span><b><?= h(when_($d['pDate'],$d['pTime'])) ?></b><span class="fk-mut"><?= h(user_name($users,$d['pDriver']) ?: 'Sem motorista') ?></span></div>
@@ -350,11 +450,25 @@ if ($modalMode === 'new' || $modalMode === 'edit') {
     'steps'=> ['Evento','Letreiros','Logística','Resumo'], 'active'=>0,
   ]);
   echo '<input type="hidden" name="op" value="save_demand">';
+  echo '<input type="hidden" name="force" id="fk-force" value="' . ($wizConfirm ? '1' : '') . '">';
   if (!$isNew) echo '<input type="hidden" name="id" value="'.(int)$d['id'].'">';
   ?>
   <!-- Etapa 0: Evento -->
   <div class="fk-wstep" data-step="0">
     <div class="fk-grid-auto">
+      <label class="fk-field fk-col-2">Cliente cadastrado
+        <select name="cliente_id" id="fk-cliente-sel" onchange="fkPickCliente(this)">
+          <option value="">— Digitar manualmente —</option>
+          <?php foreach ($clientes as $c): ?>
+            <option value="<?= (int)$c['id'] ?>"
+              data-nome="<?= h($c['nome']) ?>" data-contato="<?= h($c['contato'] ?? '') ?>"
+              data-fone="<?= h($c['telefone'] ?? '') ?>" data-end="<?= h($c['endereco'] ?? '') ?>"
+              <?= (int)($d['clienteId'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>>
+              <?= h($c['nome']) ?><?= !empty($c['documento']) ? ' · ' . h(mask_doc($c['documento'])) : '' ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </label>
       <label class="fk-field">Cliente *<input name="client" value="<?= h($d['client']) ?>" placeholder="Nome de quem contratou"></label>
       <label class="fk-field">Nome do evento *<input name="event" value="<?= h($d['event']) ?>" placeholder="Ex.: Casamento Ana & Leo"></label>
       <label class="fk-field">Responsável no evento<input name="contact" value="<?= h($d['contact']) ?>" placeholder="Quem recebe o motorista"></label>
@@ -390,6 +504,10 @@ if ($modalMode === 'new' || $modalMode === 'edit') {
     </div>
     <button type="button" class="fk-add-item" onclick="fkAddItem()">+ Adicionar outro tipo / palavra</button>
     <div class="fk-miss-live" hidden></div>
+    <div class="fk-forced-live" id="fk-forced" <?= $wizConfirm ? '' : 'hidden' ?>>
+      <b>Você optou por seguir com letras faltando.</b>
+      A demanda será salva assim mesmo — <b>atualize o estoque</b> antes da entrega.
+    </div>
     <div class="fk-ok-live" hidden>Todas as letras estão disponíveis no estoque.</div>
     <div class="fk-items-total">Subtotal dos letreiros&nbsp;<b id="fk-items-total">R$ 0,00</b></div>
   </div>
@@ -427,11 +545,33 @@ if ($modalMode === 'new' || $modalMode === 'edit') {
       <div class="fk-pill-box"><span class="fk-kcap2">Retirada</span><b id="fk-res-pwhen">—</b><span id="fk-res-pdrv" class="fk-mut"></span></div>
     </div>
     <div class="fk-box" id="fk-res-items"></div>
-    <label class="fk-field" style="max-width:260px">Status
-      <select name="status">
-        <?php foreach ($STATUS_ORDER as $k): ?><option value="<?= $k ?>" <?= $k===$d['status']?'selected':'' ?>><?= h($STATUS[$k]['label']) ?></option><?php endforeach; ?>
-      </select>
-    </label>
+
+    <div class="fk-kcap">Ajustes no valor</div>
+    <div class="fk-grid-auto">
+      <label class="fk-field">Custo extra (R$)
+        <input type="number" min="0" step="0.01" name="extra" value="<?= h((string)($d['extra'] ?? '')) ?>" placeholder="0,00" oninput="fkBuildResumo()">
+      </label>
+      <label class="fk-field">Do que é o custo extra
+        <input name="extra_desc" value="<?= h((string)($d['extraDesc'] ?? '')) ?>" placeholder="Ex.: ajudante, hora extra">
+      </label>
+      <label class="fk-field">Desconto (R$)
+        <input type="number" min="0" step="0.01" name="discount" value="<?= h((string)($d['discount'] ?? '')) ?>" placeholder="0,00" oninput="fkBuildResumo()">
+      </label>
+    </div>
+
+    <div class="fk-two">
+      <label class="fk-field">Status
+        <select name="status">
+          <?php foreach ($STATUS_ORDER as $k): ?><option value="<?= $k ?>" <?= $k===$d['status']?'selected':'' ?>><?= h($STATUS[$k]['label']) ?></option><?php endforeach; ?>
+        </select>
+      </label>
+      <label class="fk-field">Pagamento
+        <span class="fk-check">
+          <input type="checkbox" name="paid" value="1" id="fk-paid" <?= !empty($d['paid']) ? 'checked' : '' ?>>
+          <label for="fk-paid">Já foi pago</label>
+        </span>
+      </label>
+    </div>
   </div>
   <?php
   $foot = ($wizErr ? '<span class="fk-foot-err" id="fk-wiz-err">'.h($wizErr).'</span>' : '<span class="fk-foot-err" id="fk-wiz-err" hidden></span>')

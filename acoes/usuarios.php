@@ -52,16 +52,16 @@ if ($op === 'save') {
         ->execute([$name,$phone,$email,$papel,password_hash($pass,PASSWORD_DEFAULT),...$v]);
     flash('Usuário cadastrado');
   }
-  redirect($B . '/configuracoes.php');
+  redirect($home);
 }
 
 if ($op === 'delete') {
   $id = (int)($_POST['id'] ?? 0);
-  if ($id === (int)$me['id']) { if (is_ajax()) json_out(['ok'=>false,'msg'=>'Você não pode excluir a si mesmo.']); flash('Você não pode excluir a si mesmo.'); redirect($B.'/configuracoes.php'); }
+  if ($id === (int)$me['id']) { if (is_ajax()) json_out(['ok'=>false,'msg'=>'Você não pode excluir a si mesmo.']); flash('Você não pode excluir a si mesmo.'); redirect($home); }
   $pdo->prepare('DELETE FROM usuarios WHERE id=?')->execute([$id]); // demandas ficam sem motorista (SET NULL)
   if (is_ajax()) json_out(['ok'=>true,'msg'=>'Usuário excluído']);
   flash('Usuário excluído');
-  redirect($B . '/configuracoes.php');
+  redirect($home);
 }
 
-redirect($B . '/configuracoes.php');
+redirect($home);

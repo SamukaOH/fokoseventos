@@ -110,6 +110,11 @@ function type_keys(array $t): array {
 function load_demands(PDO $pdo): array {
   $rows = $pdo->query('SELECT * FROM demandas ORDER BY data_entrega, hora_entrega')->fetchAll();
   $items = $pdo->query('SELECT * FROM demanda_itens ORDER BY id')->fetchAll();
+  $nfBy = [];
+  try {
+    foreach ($pdo->query('SELECT demanda_id, COUNT(*) n FROM demanda_anexos GROUP BY demanda_id')->fetchAll() as $r)
+      $nfBy[(int)$r['demanda_id']] = (int)$r['n'];
+  } catch (Throwable $e) { /* banco ainda sem a tabela de anexos */ }
   $byDem = [];
   foreach ($items as $it) {
     $byDem[(int)$it['demanda_id']][] = [
@@ -135,6 +140,14 @@ function load_demands(PDO $pdo): array {
     $d['pTime']   = $d['hora_retirada'];
     $d['dDriver'] = $d['motorista_entrega_id'] !== null ? (int)$d['motorista_entrega_id'] : null;
     $d['pDriver'] = $d['motorista_retirada_id'] !== null ? (int)$d['motorista_retirada_id'] : null;
+    /* campos novos (podem não existir em bancos antigos — por isso o ??) */
+    $d['clienteId']  = isset($d['cliente_id']) && $d['cliente_id'] !== null ? (int)$d['cliente_id'] : null;
+    $d['paid']       = (int)($d['pago'] ?? 0) === 1;
+    $d['paidAt']     = $d['pago_em'] ?? null;
+    $d['discount']   = (float)($d['desconto'] ?? 0);
+    $d['extra']      = (float)($d['custo_extra'] ?? 0);
+    $d['extraDesc']  = $d['custo_extra_desc'] ?? '';
+    $d['nfCount']    = (int)($nfBy[$id] ?? 0);
     $d['items']   = $byDem[$id] ?? [];
   }
   return $rows;
@@ -152,7 +165,31 @@ function item_total(array $it): float {
 function demand_total(array $d): float {
   $t = 0.0;
   foreach ($d['items'] as $it) $t += item_total($it);
-  return $t + (float)($d['freight'] ?? 0);
+  $t += (float)($d['freight'] ?? 0);
+  $t += (float)($d['extra'] ?? 0);        // custo extra (ajudante, hora extra…)
+  $t -= (float)($d['discount'] ?? 0);     // desconto concedido
+  return max(0, $t);
+}
+
+/* clientes cadastrados (lista para selects e para a tela de clientes) */
+function load_clientes(PDO $pdo): array {
+  try { return $pdo->query('SELECT * FROM clientes ORDER BY nome')->fetchAll(); }
+  catch (Throwable $e) { return []; }   // banco ainda sem a tabela
+}
+function cliente_by_id(array $cs, ?int $id): ?array {
+  foreach ($cs as $c) if ((int)$c['id'] === (int)$id) return $c;
+  return null;
+}
+/* máscara de CNPJ/CPF a partir dos dígitos */
+function mask_doc(?string $v): string {
+  $d = preg_replace('/\D/', '', (string)$v);
+  if ($d === '') return '';
+  if (strlen($d) <= 11) {
+    $d = str_pad($d, 11, '0', STR_PAD_LEFT);
+    return substr($d,0,3).'.'.substr($d,3,3).'.'.substr($d,6,3).'-'.substr($d,9,2);
+  }
+  $d = substr(str_pad($d, 14, '0', STR_PAD_LEFT), 0, 14);
+  return substr($d,0,2).'.'.substr($d,2,3).'.'.substr($d,5,3).'/'.substr($d,8,4).'-'.substr($d,12,2);
 }
 
 /* ==========================================================================
@@ -364,3 +401,10 @@ function take_flash(): string { $m = $_SESSION['flash'] ?? ''; unset($_SESSION['
 /* redireciona de volta mantendo a origem */
 function redirect(string $to): never { header('Location: ' . $to); exit; }
 function back(string $fallback): never { redirect($_POST['_back'] ?? $_SERVER['HTTP_REFERER'] ?? $fallback); }
+
+/* tamanho de arquivo legível (12,4 KB / 1,2 MB) */
+function bytes_label(int $b): string {
+  if ($b < 1024) return $b . ' B';
+  if ($b < 1048576) return str_replace('.', ',', number_format($b / 1024, 1)) . ' KB';
+  return str_replace('.', ',', number_format($b / 1048576, 1)) . ' MB';
+}

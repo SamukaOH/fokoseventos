@@ -26,6 +26,11 @@ function fk_read_demand_post($firstType = null): array {
     'dDriver' => ($_POST['dDriver'] ?? '') !== '' ? (int)$_POST['dDriver'] : null,
     'pDriver' => ($_POST['pDriver'] ?? '') !== '' ? (int)$_POST['pDriver'] : null,
     'status'  => in_array($_POST['status'] ?? '', $GLOBALS['STATUS_ORDER'], true) ? $_POST['status'] : 'pendente',
+    'clienteId' => ($_POST['cliente_id'] ?? '') !== '' ? (int)$_POST['cliente_id'] : null,
+    'discount'  => max(0, (float)str_replace(',', '.', (string)($_POST['discount'] ?? 0))),
+    'extra'     => max(0, (float)str_replace(',', '.', (string)($_POST['extra'] ?? 0))),
+    'extraDesc' => trim((string)($_POST['extra_desc'] ?? '')),
+    'paid'      => !empty($_POST['paid']),
   ];
   $items = [];
   $tids = $_POST['tipo_id'] ?? []; $wds = $_POST['palavra'] ?? []; $uns = $_POST['valor_letra'] ?? [];
@@ -40,7 +45,7 @@ function fk_read_demand_post($firstType = null): array {
   return $d;
 }
 
-function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d): array {
+function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d, bool $force = false): array {
   $editing = $d['id'] > 0;
   $items = $d['items'];
   $err = ''; $missing = [];
@@ -54,22 +59,28 @@ function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d): ar
 
   if (!$err && $d['status'] !== 'concluido') {
     $missing = missing_items($types, $allDemands, $items, $editing ? $d['id'] : null);
-    if ($missing) $err = 'Estoque insuficiente. Ajuste as palavras ou o estoque.';
+    /* Faltar letra NÃO bloqueia mais: pede confirmação. Se o usuário
+       confirmar ($force), a demanda é salva e ele é avisado do estoque. */
+    if ($missing && !$force) {
+      return ['ok' => false, 'err' => 'Faltam letras no estoque para esta demanda.',
+              'missing' => $missing, 'needsConfirm' => true, 'id' => $d['id'], 'data' => $d];
+    }
   }
   if ($err) return ['ok' => false, 'err' => $err, 'missing' => $missing, 'id' => $d['id'], 'data' => $d];
 
   try {
     $pdo->beginTransaction();
-    if ($d['status'] !== 'concluido') {
+    if ($d['status'] !== 'concluido' && !$force) {
       $m2 = missing_items(load_types($pdo), load_demands($pdo), $items, $editing ? $d['id'] : null);
-      if ($m2) { $pdo->rollBack(); return ['ok'=>false,'err'=>'Estoque insuficiente no momento de salvar.','missing'=>$m2,'id'=>$d['id'],'data'=>$d]; }
+      if ($m2) { $pdo->rollBack(); return ['ok'=>false,'err'=>'Faltam letras no estoque para esta demanda.','missing'=>$m2,'needsConfirm'=>true,'id'=>$d['id'],'data'=>$d]; }
     }
     $itemsTotal = 0.0; foreach ($items as $it) $itemsTotal += item_total($it);
-    $total = $itemsTotal + $d['freight'];
+    /* total = letras + frete + custo extra − desconto */
+    $total = max(0, $itemsTotal + $d['freight'] + (float)($d['extra'] ?? 0) - (float)($d['discount'] ?? 0));
 
     if ($editing) {
-      $pdo->prepare('UPDATE demandas SET cliente=?,evento=?,responsavel=?,telefone=?,endereco=?,observacoes=?,frete=?,data_entrega=?,hora_entrega=?,data_retirada=?,hora_retirada=?,motorista_entrega_id=?,motorista_retirada_id=?,status=?,valor_total=? WHERE id=?')
-          ->execute([$d['client'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$total,$d['id']]);
+      $pdo->prepare('UPDATE demandas SET cliente=?,cliente_id=?,evento=?,responsavel=?,telefone=?,endereco=?,observacoes=?,frete=?,desconto=?,custo_extra=?,custo_extra_desc=?,data_entrega=?,hora_entrega=?,data_retirada=?,hora_retirada=?,motorista_entrega_id=?,motorista_retirada_id=?,status=?,pago=?,pago_em=?,valor_total=? WHERE id=?')
+          ->execute([$d['client'],$d['clienteId'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['discount'],$d['extra'],$d['extraDesc'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$d['paid']?1:0,$d['paid']?date('Y-m-d'):null,$total,$d['id']]);
       $pdo->prepare('DELETE FROM demanda_itens WHERE demanda_id=?')->execute([$d['id']]);
       $did = $d['id'];
     } else {
@@ -78,8 +89,8 @@ function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d): ar
         $nnum = (int)preg_replace('/\D/', '', (string)$cod); if ($nnum > $max) $max = $nnum;
       }
       $code = '#' . ($max + 1);
-      $pdo->prepare('INSERT INTO demandas (codigo,cliente,evento,responsavel,telefone,endereco,observacoes,frete,data_entrega,hora_entrega,data_retirada,hora_retirada,motorista_entrega_id,motorista_retirada_id,status,valor_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          ->execute([$code,$d['client'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$total]);
+      $pdo->prepare('INSERT INTO demandas (codigo,cliente,cliente_id,evento,responsavel,telefone,endereco,observacoes,frete,desconto,custo_extra,custo_extra_desc,data_entrega,hora_entrega,data_retirada,hora_retirada,motorista_entrega_id,motorista_retirada_id,status,pago,pago_em,valor_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          ->execute([$code,$d['client'],$d['clienteId'],$d['event'],$d['contact'],$d['phone'],$d['address'],$d['notes'],$d['freight'],$d['discount'],$d['extra'],$d['extraDesc'],$d['dDate'],$d['dTime'],$d['pDate'],$d['pTime'],$d['dDriver'],$d['pDriver'],$d['status'],$d['paid']?1:0,$d['paid']?date('Y-m-d'):null,$total]);
       $did = (int)$pdo->lastInsertId();
     }
     $insItem = $pdo->prepare('INSERT INTO demanda_itens (demanda_id,tipo_id,palavra,valor_letra,qtd_pecas,subtotal) VALUES (?,?,?,?,?,?)');
@@ -88,7 +99,8 @@ function fk_save_demand(PDO $pdo, array $types, array $allDemands, array $d): ar
       $insItem->execute([$did, $it['typeId'], $it['word'], $it['unit'], $cnt, $cnt * $it['unit']]);
     }
     $pdo->commit();
-    return ['ok' => true, 'err' => '', 'missing' => [], 'id' => $did, 'data' => $d, 'new' => !$editing];
+    return ['ok' => true, 'err' => '', 'missing' => $missing, 'id' => $did, 'data' => $d,
+            'new' => !$editing, 'shortStock' => (bool)$missing];
   } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     return ['ok' => false, 'err' => 'Não foi possível salvar. Tente novamente.', 'missing' => [], 'id' => $d['id'], 'data' => $d];

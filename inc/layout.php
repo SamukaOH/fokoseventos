@@ -7,7 +7,7 @@
 
 declare(strict_types=1);
 
-const FK_ASSET_V = '31';
+const FK_ASSET_V = '32';
 
 function layout_start(array $me, string $active, string $title, bool $fill = false, string $bodyClass = ""): void {
   global $ROLES, $DIAS, $MES;
@@ -16,6 +16,8 @@ function layout_start(array $me, string $active, string $title, bool $fill = fal
   $nav = [
     ['dashboard',  'Dashboard',  'index.php',      '<rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect>'],
     ['demandas',   'Demandas',   'demandas.php',   '<rect x="5" y="4" width="14" height="17" rx="2"></rect><path d="M9 3h6v3H9z"></path><path d="M9 12h6M9 16h4"></path>'],
+    ['clientes',   'Clientes',   'clientes.php',   '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>'],
+    ['motoristas', 'Motoristas', 'motoristas.php', '<path d="M5 17h14M3 12l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v4a1 1 0 0 1-1 1h-1a2 2 0 1 1-4 0H9a2 2 0 1 1-4 0H4a1 1 0 0 1-1-1z"></path>'],
     ['estoque',    'Estoque',    'estoque.php',    '<path d="M3 7l9-4 9 4-9 4-9-4z"></path><path d="M3 7v10l9 4 9-4V7"></path><path d="M12 11v10"></path>'],
     ['financeiro', 'Financeiro', 'financeiro.php', '<path d="M3 21h18M6 17v-5M11 17V6M16 17v-4M20 17V9"></path>'],
   ];
